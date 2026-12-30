@@ -1,8 +1,113 @@
-# AWS Realtime E2E Data Engineering Pipeline
+# AWS Real-Time E2E Data Engineering Pipeline
 
 ## Overview
-<img width="1344" height="756" alt="Flowchart E2E data pipeline" src="https://github.com/user-attachments/assets/6dd58ca3-e549-4863-a937-acffb4ceefd9" />
 
+This project implements an end-to-end real-time e-commerce data engineering pipeline using AWS. It processes e-commerce behavioral events, transforms raw data into analytics-ready datasets, and enables downstream analysis.
 
+### Data Pipeline Architecture
 
+![E2E Data Pipeline Flowchart](https://github.com/user-attachments/assets/6dd58ca3-e549-4863-a937-acffb4ceefd9)
 
+## Data Profile
+
+The project uses the **E-commerce Behavior Data from a Multi-Category Store** dataset, which contains customer interaction events collected during April 2020.
+
+The original dataset contains approximately 66.6 million records across nine columns. Due to storage and processing costs, this project uses a randomly selected sample of 25,000 records.
+
+### Dataset Statistics
+
+| Metric | Value |
+|---|---:|
+| Total records (original dataset) | 66,589,268 |
+| Number of columns | 9 |
+| File size | 9.27 GB |
+| Malformed rows | 0 |
+| Project sample size | 25,000 |
+| Data coverage | April 1–30, 2020 |
+
+### Event Distribution
+
+The original dataset contains three observed event types:
+
+| Event Type | Records | Percentage |
+|---|---:|---:|
+| View | 62,353,909 | 93.64% |
+| Cart | 3,268,600 | 4.91% |
+| Purchase | 966,759 | 1.45% |
+| **Total** | **66,589,268** | **100%** |
+
+### Data Quality and Missing Values
+
+| Column | Missing Records | Missing (%) |
+|---|---:|---:|
+| category_code | 6,755,873 | 10.15% |
+| brand | 8,992,487 | 13.50% |
+| user_session | 109 | <0.01% |
+| All other columns | 0 | 0% |
+
+**Data quality considerations:**
+- `brand` and `category_code` contain missing values that may require handling during transformation.
+- `user_session` has only 109 missing records.
+- All price values are present, with no missing or malformed records reported.
+
+### Price Statistics
+
+| Metric | Value |
+|---|---:|
+| Valid records | 66,589,268 |
+| Mean price | 273.33 |
+| Standard deviation | 356.08 |
+| Minimum price | 0.00 |
+| Maximum price | 2,574.07 |
+
+### Top 5 Brands
+
+| Brand | Event Records |
+|---|---:|
+| Samsung | 8,001,862 |
+| Apple | 3,868,150 |
+| Xiaomi | 3,258,618 |
+| Huawei | 1,458,298 |
+| Defacto | 1,002,111 |
+
+*Note: The statistics above describe the original dataset, not the randomly selected 25,000-record project sample.*
+
+## Dataset Schema
+
+| Column | Description |
+|---|---|
+| `event_time` | Timestamp indicating when the event occurred (UTC). |
+| `event_type` | Type of customer interaction, such as view, cart, remove_from_cart, or purchase. |
+| `product_id` | Unique identifier of the product associated with the event. |
+| `category_id` | Identifier of the product's category. |
+| `category_code` | Product category taxonomy code, when available. May be missing for certain products. |
+| `brand` | Lowercase brand name associated with the product. May be missing. |
+| `price` | Product price as a floating-point value. |
+| `user_id` | Permanent identifier assigned to a user. |
+| `user_session` | Temporary identifier for a user's browsing session. Changes when a new session begins after a prolonged pause. |
+
+## Event Types
+
+Each row represents an individual customer interaction with a product.
+
+| Event Type | Description |
+|---|---|
+| `view` | A user viewed a product. |
+| `cart` | A user added a product to their shopping cart. |
+| `remove_from_cart` | A user removed a product from their shopping cart. |
+| `purchase` | A user purchased a product. |
+
+**Important considerations:**
+- A single user session can contain multiple purchase events.
+- Multiple purchase events within a session are valid and should not automatically be treated as duplicate transactions.
+- Events are associated with users and products, allowing customer behavior and product interactions to be analyzed.
+
+## Data Source
+
+The dataset is publicly available on Kaggle:
+
+[E-commerce Behavior Data from a Multi-Category Store](https://www.kaggle.com/datasets/mkechinov/ecommerce-behavior-data-from-multi-category-store/data)
+
+The dataset contains e-commerce behavioral data collected during April 2020 from a large multi-category online store.
+
+Each record represents an event associated with a user and a product. The data was collected through the Open CDP project and made available by [REES46 Marketing Platform](https://rees46.com/).
