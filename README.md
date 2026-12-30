@@ -1,2 +1,2 @@
-# Realtime-Ecommerce-Analytics-Platform
+# Realtime Ecommerce Analytics Platform
 &lt;TBD>
