@@ -6,7 +6,7 @@ This project implements an end-to-end real-time e-commerce data engineering pipe
 
 ### Data Pipeline Architecture
 
-![E2E Data Pipeline Flowchart](https://github.com/user-attachments/assets/6dd58ca3-e549-4863-a937-acffb4ceefd9)
+![E2E Data Pipeline Flowchart](assets/Flowchart E2E data pipeline.jpeg)
 
 ## Data Profile
 
