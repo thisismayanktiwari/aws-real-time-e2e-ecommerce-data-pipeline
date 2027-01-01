@@ -111,3 +111,24 @@ The dataset is publicly available on Kaggle:
 The dataset contains e-commerce behavioral data collected during April 2020 from a large multi-category online store.
 
 Each record represents an event associated with a user and a product. The data was collected through the Open CDP project and made available by [REES46 Marketing Platform](https://rees46.com/).
+
+## Replaying Events in Real Time
+
+`stream-producer/jsonl_realtime_event_simulator.py` replays the sample JSONL events in chronological order. It uses the time gaps in the historical sample to pace events, with the default speed of `3600` replaying one historical hour per second. The simulator updates `event_time` to the current UTC time when each event is emitted.
+
+By default, events are written as JSON Lines to stdout:
+
+```bash
+python stream-producer/jsonl_realtime_event_simulator.py
+```
+
+To send events directly to an AWS Kinesis Data Stream, install `boto3` and use AWS credentials and permissions configured through the AWS SDK:
+
+```bash
+python -m pip install boto3
+python stream-producer/jsonl_realtime_event_simulator.py \
+  --stream-name my-kinesis-stream \
+  --region us-east-1
+```
+
+Use `--input` to select another JSONL file, `--speed` to adjust the replay rate, or `--max-events` to limit a run. The Kinesis partition key is the event's `user_session` (falling back to `user_id`). No AWS connection is needed when writing to stdout.
