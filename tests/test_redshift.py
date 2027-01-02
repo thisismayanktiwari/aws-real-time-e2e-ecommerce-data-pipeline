@@ -20,7 +20,9 @@ def test_create_tables_uses_quoted_configured_identifiers():
     cursor = Cursor()
     create_tables(cursor, "ecommerce_analytics", "customer_events")
 
-    assert cursor.statements[0] == 'CREATE SCHEMA IF NOT EXISTS "ecommerce_analytics"'
+    assert cursor.statements[0] == (
+        'CREATE SCHEMA IF NOT EXISTS "ecommerce_analytics";'
+    )
     assert '"ecommerce_analytics"."customer_events"' in cursor.statements[1]
     assert "SORTKEY (event_date, event_time)" in cursor.statements[1]
 
@@ -36,10 +38,10 @@ def test_copy_statement_targets_parquet_snapshot_with_iam_role():
         "arn:aws:iam::123456789012:role/redshift-silver-read",
     )
 
-    assert statement == (
+    assert " ".join(statement.split()) == (
         'COPY "redshift_events_load" FROM \'s3://data-lake/silver/events/\' '
         "IAM_ROLE 'arn:aws:iam::123456789012:role/redshift-silver-read' "
-        "FORMAT AS PARQUET"
+        "FORMAT AS PARQUET;"
     )
 
 

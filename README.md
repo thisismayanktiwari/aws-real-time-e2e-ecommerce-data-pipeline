@@ -175,8 +175,25 @@ python -m redshift.create_tables
 python -m redshift.load_tables
 ```
 
+Redshift statements are stored separately in `redshift/sql/`; the Python scripts substitute the validated object names and configured S3/IAM values before execution.
+
 Set `SILVER_S3_PATH`, the Redshift connection settings, and `REDSHIFT_COPY_ROLE_ARN` in `.env` (see `.env.example`). `REDSHIFT_HOST` is the provisioned cluster or Serverless workgroup endpoint; use a database user/password with permission to create and load tables. Keep the password only in local `.env` or another secret store.
 
 Associate the IAM role named by `REDSHIFT_COPY_ROLE_ARN` with the Redshift cluster or Serverless namespace/workgroup. Its trust policy must allow the appropriate Redshift service principal (`redshift.amazonaws.com` for provisioned clusters, `redshift-serverless.amazonaws.com` for Serverless) to assume the role, and its permissions must allow `s3:ListBucket` on the bucket and `s3:GetObject` on the configured Silver prefix. The AWS identity used to run the scripts also needs permission to connect to Redshift.
 
 The Silver writer omits `event_date` from individual Parquet files because it is encoded in the Hive-style S3 partition path. The Redshift loader reads the Parquet snapshot into a temporary staging table, derives `event_date` from `event_time`, and atomically replaces the analytics table only after a non-empty load succeeds. Re-running the loader rebuilds the table from the full Silver snapshot.
+
+### Amazon Athena
+
+The `athena/` scripts create a Glue Data Catalog database/table over the Silver Parquet files and run analytical queries directly from S3. SQL statements are kept separately in `athena/sql/` and `athena/sql/queries/`; Python handles configuration, parameter substitution, and Athena execution:
+
+```bash
+python -m athena.setup_catalog
+python -m athena.run_queries daily_events
+python -m athena.run_queries daily_revenue --from-date 2020-04-01 --to-date 2020-04-30
+python -m athena.run_queries top_products
+```
+
+Set `SILVER_S3_PATH`, `AWS_DEFAULT_REGION` (or `AWS_REGION`), and the Athena database, table, workgroup, and results location in `.env` (see `.env.example`). The Athena output prefix must not overlap the Silver prefix. `ATHENA_OUTPUT_S3_PATH` must be writable by the AWS identity used by the scripts; Athena workgroups that enforce a results location may override it.
+
+The scripts use the standard AWS credential chain (for example, `AWS_PROFILE` or an attached IAM role). That identity needs permission to start and read Athena queries, create/update/read Glue Data Catalog databases, tables, and partitions, read/list the Silver S3 prefix, and write/read/list the Athena results prefix. Catalog setup registers `event_date` partitions with `MSCK REPAIR TABLE`; rerun it after new Silver partitions are written. The Athena table reflects the Silver schema and is not copied into Redshift.

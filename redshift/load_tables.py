@@ -9,6 +9,7 @@ from .config import (
     sql_literal,
     validate_silver_path,
 )
+from .sql_templates import load_sql_template
 
 
 ROLE_ARN_PATTERN = re.compile(
@@ -21,11 +22,11 @@ def copy_statement(silver_path: str, role_arn: str) -> str:
     validate_silver_path(silver_path)
     if not ROLE_ARN_PATTERN.fullmatch(role_arn):
         raise ValueError("REDSHIFT_COPY_ROLE_ARN must be a valid IAM role ARN")
-    return (
-        f"COPY {quote_identifier(STAGING_TABLE)} "
-        f"FROM {sql_literal(silver_path)} "
-        f"IAM_ROLE {sql_literal(role_arn)} "
-        "FORMAT AS PARQUET"
+    return load_sql_template(
+        "copy_silver_events.sql",
+        staging_table=quote_identifier(STAGING_TABLE),
+        silver_path=sql_literal(silver_path),
+        role_arn=sql_literal(role_arn),
     )
 
 
@@ -40,24 +41,18 @@ def load_tables(
         f"{quote_identifier(settings.schema)}."
         f"{quote_identifier(settings.table)}"
     )
+    staging_table = quote_identifier(STAGING_TABLE)
     cursor.execute(
-        f"""
-        CREATE TEMP TABLE {quote_identifier(STAGING_TABLE)} (
-            event_id       VARCHAR(64),
-            event_time     TIMESTAMP,
-            event_type     VARCHAR(32),
-            product_id     BIGINT,
-            category_id    BIGINT,
-            category_code  VARCHAR(256),
-            brand          VARCHAR(128),
-            price          DECIMAL(18, 2),
-            user_id        BIGINT,
-            user_session   VARCHAR(128)
+        load_sql_template(
+            "create_staging_table.sql", staging_table=staging_table
         )
-        """
     )
     cursor.execute(copy_statement(silver_path, role_arn))
-    cursor.execute(f"SELECT COUNT(*) FROM {quote_identifier(STAGING_TABLE)}")
+    cursor.execute(
+        load_sql_template(
+            "count_staged_events.sql", staging_table=staging_table
+        )
+    )
     row_count = cursor.fetchone()[0]
     if row_count == 0:
         raise RuntimeError(
@@ -66,20 +61,16 @@ def load_tables(
         )
     connection.commit()
 
-    cursor.execute("BEGIN")
-    cursor.execute(f"DELETE FROM {target}")
+    cursor.execute(load_sql_template("begin_transaction.sql"))
     cursor.execute(
-        f"""
-        INSERT INTO {target} (
-            event_id, event_time, event_type, product_id, category_id,
-            category_code, brand, price, user_id, user_session, event_date
+        load_sql_template("delete_events.sql", target_table=target)
+    )
+    cursor.execute(
+        load_sql_template(
+            "insert_events.sql",
+            target_table=target,
+            staging_table=staging_table,
         )
-        SELECT
-            event_id, event_time, event_type, product_id, category_id,
-            category_code, brand, price, user_id, user_session,
-            CAST(event_time AS DATE)
-        FROM {quote_identifier(STAGING_TABLE)}
-        """
     )
     connection.commit()
     return row_count
