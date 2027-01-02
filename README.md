@@ -146,3 +146,19 @@ python kinesis_firehose/create_firehose_delivery_stream.py
 ```
 
 Both commands also accept their previous command-line options to override `.env` values. The Firehose IAM role must be trusted by Firehose and permitted to read from the Kinesis stream and write to the S3 bucket. Firehose buffers records, compresses them with GZIP, and writes them below `bronze/raw/` in UTC year/month/day/hour folders; delivery errors are written below `bronze/raw/errors/`. After the delivery stream becomes active, Firehose continuously consumes the Kinesis stream and delivers the original records to S3.
+
+### AWS Glue Bronze-to-Silver Transformation
+
+`aws_glue_transformation/transform_bronze_to_silver.py` is an AWS Glue Spark job for the JSON Lines event records delivered to Bronze. Upload the script to an S3 scripts location and configure a Glue Spark job with these job parameters:
+
+| Parameter | Example |
+|---|---|
+| `--BRONZE_S3_PATH` | `s3://your-bucket/bronze/raw/2020/04/23/` |
+| `--SILVER_S3_PATH` | `s3://your-bucket/silver/events/` |
+| `--REJECTS_S3_PATH` | `s3://your-bucket/silver/rejects/events/` |
+
+Point Bronze at successful Firehose delivery objects, not the `bronze/raw/errors/` prefix. The job reads newline-delimited JSON (including Firehose GZIP objects), parses the UTC event timestamp, converts IDs to 64-bit integers and price to `decimal(18,2)`, and normalizes event type, category code, and brand strings. Required values are event time, event type, product ID, category ID, price, and user ID; category code, brand, and user session may be blank.
+
+The source has no event ID, so the job creates a deterministic SHA-256 ID from parsed event time, event type, product ID, user ID, and user session, then deduplicates on that ID. It writes accepted events as Snappy-compressed Parquet partitioned by `event_date=YYYY-MM-DD`. Malformed JSON and records with missing or invalid required values are written as Snappy Parquet to the rejects path with a `rejection_reason`. Glue logs an `ETL_METRICS` JSON record containing input, output, rejected, and duplicate counts.
+
+Each run overwrites both output paths. Point the job at the full Bronze input to rebuild a Silver snapshot; use distinct, non-overlapping S3 paths for the Bronze input, Silver output, and rejects output. The Glue job role needs read/list access to Bronze and write access to both output prefixes.
