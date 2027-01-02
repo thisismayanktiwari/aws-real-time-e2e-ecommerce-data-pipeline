@@ -114,7 +114,7 @@ Each record represents an event associated with a user and a product. The data w
 
 ## Replaying Events in Real Time
 
-`stream-producer/jsonl_realtime_event_simulator.py` replays the sample JSONL events in chronological order. It uses the time gaps in the historical sample to pace events, with the default speed of `3600` replaying one historical hour per second. The simulator updates `event_time` to the current UTC time when each event is emitted.
+`stream-producer/jsonl_realtime_event_simulator.py` replays the sample JSONL events in chronological order. It uses the time gaps in the historical sample to pace events, with the default speed of `1` replaying the source gaps as-is. The simulator updates `event_time` to the current UTC time when each event is emitted.
 
 By default, events are written as JSON Lines to stdout:
 
@@ -122,13 +122,27 @@ By default, events are written as JSON Lines to stdout:
 python stream-producer/jsonl_realtime_event_simulator.py
 ```
 
-To send events directly to an AWS Kinesis Data Stream, install `boto3` and use AWS credentials and permissions configured through the AWS SDK:
+Use `--input` to select another JSONL file, `--speed` to adjust the replay rate, or `--max-events` to limit a run. No AWS connection is needed for this stdout mode.
+
+### Kinesis and Firehose Bronze Ingestion
+
+Copy `.env.example` to `.env` in the repository root and set your stream name, AWS region, stream and bucket ARNs, and Firehose role ARN. `.env` is ignored by Git; only the placeholder `.env.example` is committed. The scripts load `.env` automatically, and command-line options override its values.
+
+Use an AWS profile, IAM role, or the standard AWS credential chain when possible. If you choose static credentials, set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and (for temporary credentials) `AWS_SESSION_TOKEN` in your local `.env`; never put real credentials in `.env.example` or commit `.env`.
+
+Install `boto3` and publish replayed events to an already-created Kinesis Data Stream:
 
 ```bash
 python -m pip install boto3
-python stream-producer/jsonl_realtime_event_simulator.py \
-  --stream-name my-kinesis-stream \
-  --region us-east-1
+python kinesis_firehose/kinesis_stream_producer.py
 ```
 
-Use `--input` to select another JSONL file, `--speed` to adjust the replay rate, or `--max-events` to limit a run. The Kinesis partition key is the event's `user_session` (falling back to `user_id`). No AWS connection is needed when writing to stdout.
+The producer uses `user_session` as the Kinesis partition key, falling back to `user_id` and then `simulator`.
+
+Configure an Amazon Data Firehose delivery stream with the Kinesis stream as its source and an S3 bucket as its destination. The configuration is read from `.env`:
+
+```bash
+python kinesis_firehose/create_firehose_delivery_stream.py
+```
+
+Both commands also accept their previous command-line options to override `.env` values. The Firehose IAM role must be trusted by Firehose and permitted to read from the Kinesis stream and write to the S3 bucket. Firehose buffers records, compresses them with GZIP, and writes them below `bronze/raw/` in UTC year/month/day/hour folders; delivery errors are written below `bronze/raw/errors/`. After the delivery stream becomes active, Firehose continuously consumes the Kinesis stream and delivers the original records to S3.
