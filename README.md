@@ -162,3 +162,21 @@ Point Bronze at successful Firehose delivery objects, not the `bronze/raw/errors
 The source has no event ID, so the job creates a deterministic SHA-256 ID from parsed event time, event type, product ID, user ID, and user session, then deduplicates on that ID. It writes accepted events as Snappy-compressed Parquet partitioned by `event_date=YYYY-MM-DD`. Malformed JSON and records with missing or invalid required values are written as Snappy Parquet to the rejects path with a `rejection_reason`. Glue logs an `ETL_METRICS` JSON record containing input, output, rejected, and duplicate counts.
 
 Each run overwrites both output paths. Point the job at the full Bronze input to rebuild a Silver snapshot; use distinct, non-overlapping S3 paths for the Bronze input, Silver output, and rejects output. The Glue job role needs read/list access to Bronze and write access to both output prefixes.
+
+Accepted Silver events are written as Snappy Parquet with the columns `event_id`, `event_time`, `event_type`, `product_id`, `category_id`, `category_code`, `brand`, `price`, `user_id`, and `user_session`, partitioned by `event_date`. Optional category, brand, and session values remain null when missing.
+
+### Amazon Redshift
+
+The `redshift/` scripts create an analytics schema/table and load the Silver Parquet snapshot:
+
+```bash
+python -m pip install redshift-connector
+python -m redshift.create_tables
+python -m redshift.load_tables
+```
+
+Set `SILVER_S3_PATH`, the Redshift connection settings, and `REDSHIFT_COPY_ROLE_ARN` in `.env` (see `.env.example`). `REDSHIFT_HOST` is the provisioned cluster or Serverless workgroup endpoint; use a database user/password with permission to create and load tables. Keep the password only in local `.env` or another secret store.
+
+Associate the IAM role named by `REDSHIFT_COPY_ROLE_ARN` with the Redshift cluster or Serverless namespace/workgroup. Its trust policy must allow the appropriate Redshift service principal (`redshift.amazonaws.com` for provisioned clusters, `redshift-serverless.amazonaws.com` for Serverless) to assume the role, and its permissions must allow `s3:ListBucket` on the bucket and `s3:GetObject` on the configured Silver prefix. The AWS identity used to run the scripts also needs permission to connect to Redshift.
+
+The Silver writer omits `event_date` from individual Parquet files because it is encoded in the Hive-style S3 partition path. The Redshift loader reads the Parquet snapshot into a temporary staging table, derives `event_date` from `event_time`, and atomically replaces the analytics table only after a non-empty load succeeds. Re-running the loader rebuilds the table from the full Silver snapshot.

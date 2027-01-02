@@ -173,7 +173,20 @@ def run_job(
         print(f"ETL_METRICS {json.dumps(metrics, sort_keys=True)}")
 
         (
-            deduplicated.write.mode("overwrite")
+            deduplicated.select(
+                "event_id",
+                col("event_time_parsed").alias("event_time"),
+                col("event_type_normalized").alias("event_type"),
+                col("product_id_parsed").alias("product_id"),
+                col("category_id_parsed").alias("category_id"),
+                col("category_code_normalized").alias("category_code"),
+                col("brand_normalized").alias("brand"),
+                col("price_parsed").alias("price"),
+                col("user_id_parsed").alias("user_id"),
+                col("user_session_normalized").alias("user_session"),
+                "event_date",
+            )
+            .write.mode("overwrite")
             .option("compression", "snappy")
             .partitionBy("event_date")
             .parquet(silver_path)
